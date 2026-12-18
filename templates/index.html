@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CineMatch - Smart Movie Recommender</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header>
+    <h1>Cine<span>Match</span></h1>
+    <p>Tell us a movie you loved. We'll find 5 more that viewers with similar taste rated highly.</p>
+
+    <form id="form">
+      <input id="movie" placeholder="e.g. Toy Story, Titanic, The Matrix" required>
+      <select id="genre">
+        <option>Any genre</option>
+        {% for g in genres %}
+        <option>{{ g }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit">Recommend</button>
+    </form>
+  </header>
+
+  <main>
+    <p id="message"></p>
+    <ol id="results" class="cards"></ol>
+  </main>
+
+  <script>
+    // "Truman Show, The (1998)" -> name "The Truman Show", year "1998"
+    function tidyTitle(t) {
+      const year = (t.match(/\((\d{4})\)\s*$/) || [])[1] || "";
+      let name = t.replace(/\s*\(\d{4}\)\s*$/, "");
+      name = name.replace(/^(.*), (The|A|An)$/, "$2 $1");
+      return { name: name, year: year };
+    }
+
+    document.getElementById("form").addEventListener("submit", async function (event) {
+      event.preventDefault();
+
+      const message = document.getElementById("message");
+      const list = document.getElementById("results");
+      message.textContent = "Searching...";
+      list.innerHTML = "";
+
+      try {
+        const movie = document.getElementById("movie").value;
+        const genre = document.getElementById("genre").value;
+        const url = "/api/recommend?movie=" + encodeURIComponent(movie) +
+                    "&genre=" + encodeURIComponent(genre);
+
+        const response = await fetch(url);
+        const data = await response.json();
+
+        if (!response.ok) {
+          message.textContent = data.error;
+          return;
+        }
+
+        message.textContent = "Because you liked " + tidyTitle(data.picked).name + ":";
+
+        data.results.forEach(function (m, i) {
+          const t = tidyTitle(m.title);
+          const pct = Math.round(m.similarity * 100);
+
+          const card = document.createElement("li");
+          card.className = "card";
+          card.innerHTML =
+            '<div class="poster"><span class="rank"></span><span class="year"></span></div>' +
+            '<div class="body"><h3 class="name"></h3><div class="tags"></div>' +
+            '<div class="sim"></div><div class="bar"><i></i></div></div>';
+
+          card.querySelector(".rank").textContent = "#" + (i + 1);
+          card.querySelector(".year").textContent = t.year;
+          card.querySelector(".name").textContent = t.name;
+          card.querySelector(".sim").textContent = "Similarity " + pct + "%";
+          card.querySelector(".bar i").style.width = pct + "%";
+
+          const tags = card.querySelector(".tags");
+          m.genres.split("|").forEach(function (g) {
+            const span = document.createElement("span");
+            span.className = "tag" + (g === genre ? " hit" : "");
+            span.textContent = g;
+            tags.appendChild(span);
+          });
+
+          list.appendChild(card);
+        });
+      } catch (err) {
+        message.textContent = "Something went wrong: " + err;
+      }
+    });
+  </script>
+</body>
+</html>
